@@ -2,6 +2,7 @@ import pandas as pd
 import numpy as np
 from pathlib import Path
 from itertools import combinations
+from skimage import data_dir
 from sklearn.metrics import (
     accuracy_score,
     precision_score,
@@ -12,7 +13,20 @@ from sklearn.metrics import (
 
 # 예측 결과 파일 경로
 BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "sample_predictions"
+
+# 평가 모드 설정: sample 또는 real
+MODE = "sample"
+
+if MODE == "sample":
+    DATA_DIR = BASE_DIR / "sample_predictions"
+    OUTPUT_DIR = BASE_DIR / "sample_results"
+
+elif MODE == "real":
+    DATA_DIR = BASE_DIR / "real_predictions" / "original"
+    OUTPUT_DIR = BASE_DIR / "real_results"
+
+else:
+    raise ValueError("잘못된 평가 모드입니다.")
 
 MODEL_FILES = {
     "ResNet": "resnet.csv",
@@ -27,16 +41,18 @@ REQUIRED_COLUMNS = [
     "pred_label",
     "prob_real",
     "prob_fake",
-    "inference_ms"
 ]
 
 
 # 1. 모델별 예측 결과 불러오기
-def load_predictions():
+def load_predictions(data_dir=None):
+    if data_dir is None:
+        data_dir = DATA_DIR
+        
     predictions = {}
 
     for model, filename in MODEL_FILES.items():
-        df = pd.read_csv(DATA_DIR / filename, dtype={"image_id": str})
+        df = pd.read_csv(data_dir / filename, dtype={"image_id": str})
 
         # 필수 컬럼 확인
         if not set(REQUIRED_COLUMNS).issubset(df.columns):
@@ -186,15 +202,42 @@ def evaluate_ensemble(predictions):
     }
 
 
-# 7. 모델별 추론 시간 비교
+# 모델별 추론 시간 비교
 def evaluate_latency(predictions):
     results = []
 
     for model, df in predictions.items():
+
+        # 추론 시간 데이터가 없는 경우
+        if "inference_ms" not in df.columns:
+            results.append({
+                "Model": model,
+                "Mean Time(ms)": np.nan,
+                "Median Time(ms)": np.nan,
+                "Status": "Not measured"
+            })
+            continue
+
+        times = pd.to_numeric(
+            df["inference_ms"], errors="coerce"
+        )
+
+        valid = times.notna() & np.isfinite(times) & (times >= 0)
+
+        if not valid.all():
+            results.append({
+                "Model": model,
+                "Mean Time(ms)": np.nan,
+                "Median Time(ms)": np.nan,
+                "Status": "Invalid or missing data"
+            })
+            continue
+
         results.append({
             "Model": model,
-            "Mean Time(ms)": df["inference_ms"].mean(),
-            "Median Time(ms)": df["inference_ms"].median()
+            "Mean Time(ms)": times.mean(),
+            "Median Time(ms)": times.median(),
+            "Status": "Measured"
         })
 
     return pd.DataFrame(results)
@@ -281,6 +324,110 @@ def evaluate_errors(predictions, correct):
 
     return result
 
+# 생성기 정보 추출
+def get_generator(image_id):
+    path = str(image_id).replace("\\", "/").lower()
+    path = path.replace(" ", "").replace("_", "").replace("-", "")
+
+    if "biggan" in path:
+        return "BigGAN"
+
+    elif "sdv1.4" in path or "stablediffusion" in path:
+        return "Stable Diffusion"
+
+    elif "glide" in path:
+        return "GLIDE"
+
+    elif "wukong" in path:
+        return "Wukong"
+
+    else:
+        return "Unknown"
+
+
+# 생성기별 성능 분석
+def evaluate_generators(predictions):
+    results = []
+
+    for model, df in predictions.items():
+        df = df.copy()
+
+        df["generator"] = df["image_id"].apply(get_generator)
+
+        # 실제 이미지는 Real 그룹으로 분류
+        df.loc[df["true_label"] == 0, "generator"] = "Real"
+
+        for generator, group in df.groupby("generator"):
+
+            accuracy = accuracy_score(
+                group["true_label"],
+                group["pred_label"]
+            )
+
+            results.append({
+                "Model": model,
+                "Generator": generator,
+                "Count": len(group),
+                "Accuracy": accuracy,
+                "Error Count": (
+                    group["true_label"] != group["pred_label"]
+                ).sum()
+            })
+
+    return pd.DataFrame(results)
+
+# 이미지 변형 조건별 성능 분석
+def evaluate_robustness():
+    conditions = [
+        "original",
+        "jpeg50",
+        "resize112"
+    ]
+
+    results = []
+    reference = None
+
+    for condition in conditions:
+
+        condition_dir = (
+            BASE_DIR / "real_predictions" / condition
+        )
+
+        # 필요한 CSV가 모두 존재하는지 확인
+        if not all(
+            (condition_dir / filename).exists()
+            for filename in MODEL_FILES.values()
+        ):
+            print(f"{condition}: 평가 파일 부족")
+            continue
+
+        predictions = load_predictions(condition_dir)
+
+        current = predictions["ResNet"][
+            ["image_id", "true_label"]
+        ]
+
+        if reference is None:
+            reference = current.copy()
+
+        elif not reference.equals(current):
+            raise ValueError(
+                f"{condition}: 평가 이미지 또는 정답 불일치"
+            )
+
+        metrics = evaluate_models(predictions)
+
+        metrics["Condition"] = condition
+
+        results.append(metrics)
+
+    if not results:
+        return pd.DataFrame()
+
+    result = pd.concat(results, ignore_index=True)
+
+    return result
+
 # 8. 전체 평가 실행
 def main():
     predictions = load_predictions()
@@ -314,18 +461,38 @@ def main():
     print("\n[5] 추론 시간")
     print(latency.round(4).to_string(index=False))
 
+    # 라우터 개발 타당성 분석
     best_accuracy = metrics["Accuracy"].max()
     oracle_accuracy = correct.any(axis=1).mean()
+
+    accuracy_gain = oracle_accuracy - best_accuracy
+
+    best_error = 1 - best_accuracy
+    oracle_error = 1 - oracle_accuracy
+
+    # 이론적 오류 감소율
+    if best_error > 0:
+        error_reduction = (
+            best_error - oracle_error
+        ) / best_error
+    else:
+        error_reduction = np.nan
 
     print("\n[6] 라우터 개발 가능성")
     print(f"최고 단일 모델: {best_accuracy:.2%}")
     print(f"Oracle Accuracy: {oracle_accuracy:.2%}")
-    print(f"이론적 개선 여지: {(oracle_accuracy - best_accuracy) * 100:.2f}%p")
+    print(f"이론적 개선 여지: {accuracy_gain * 100:.2f}%p")
+    print(f"이론적 오류 감소율: {error_reduction:.2%}")
 
     # 추가 분석
     confidence = evaluate_confidence(predictions)
     disagreement = evaluate_disagreement(predictions)
     errors = evaluate_errors(predictions, correct)
+
+    generators = evaluate_generators(predictions)
+
+    print("\n[9] 생성기별 성능")
+    print(generators.round(4).to_string(index=False))
 
     print("\n[7] 확신도별 정확도")
     print(confidence.to_string(index=False))
@@ -334,8 +501,8 @@ def main():
     print(disagreement.to_string(index=False))
 
     # 가상 데이터 결과 저장 폴더
-    output_dir = BASE_DIR / "sample_results"
-    output_dir.mkdir(exist_ok=True)
+    output_dir = OUTPUT_DIR
+    output_dir.mkdir(parents=True, exist_ok=True)
 
     metrics.to_csv(
         output_dir / "model_metrics.csv", index=False
@@ -361,6 +528,26 @@ def main():
     pd.DataFrame([ensemble]).to_csv(
         output_dir / "ensemble.csv", index=False
     )
+
+    generators.to_csv(
+        output_dir / "generator_analysis.csv",
+        index=False
+    )
+
+        # 실제 데이터의 이미지 변형 조건별 성능 분석
+    if MODE == "real":
+
+        robustness = evaluate_robustness()
+
+        if not robustness.empty:
+
+            print("\n[10] 이미지 변형 조건별 성능")
+            print(robustness.round(4).to_string(index=False))
+
+            robustness.to_csv(
+                output_dir / "robustness_analysis.csv",
+                index=False
+            )
 
     print(f"\n평가 결과 저장 완료: {output_dir}")
 
