@@ -1,0 +1,25 @@
+condition,pattern_resnet_vit_fft,n,real,biggan,sd_v14,meaning
+original,100,11,0,0,11,ResNet만 정답
+original,101,5,5,0,0,ResNet·FFT 정답
+original,110,236,44,0,192,ResNet·ViT 정답
+original,111,675,405,250,20,모두 정답
+original,000,16,6,0,10,모두 오답
+original,001,7,5,0,2,FFT만 정답
+original,010,20,6,0,14,ViT만 정답
+original,011,30,29,0,1,ViT·FFT 정답
+jpeg50,100,96,6,0,90,ResNet만 정답
+jpeg50,101,145,5,124,16,ResNet·FFT 정답
+jpeg50,110,201,140,0,61,ResNet·ViT 정답
+jpeg50,111,373,320,25,28,모두 정답
+jpeg50,000,28,3,0,25,모두 오답
+jpeg50,001,113,1,97,15,FFT만 정답
+jpeg50,010,18,7,0,11,ViT만 정답
+jpeg50,011,26,18,4,4,ViT·FFT 정답
+resize112,100,21,21,0,0,ResNet만 정답
+resize112,101,0,0,0,0,ResNet·FFT 정답
+resize112,110,6,6,0,0,ResNet·ViT 정답
+resize112,111,494,0,248,246,모두 정답
+resize112,000,450,450,0,0,모두 오답
+resize112,001,0,0,0,0,FFT만 정답
+resize112,010,23,23,0,0,ViT만 정답
+resize112,011,6,0,2,4,ViT·FFT 정답
