@@ -1,0 +1,28 @@
+condition,generator,model,n,correct,incorrect,accuracy
+original,Real,resnet,500,454,46,0.908
+original,BigGAN,resnet,250,250,0,1
+original,SD V1.4,resnet,250,223,27,0.892
+original,Real,vit,500,484,16,0.968
+original,BigGAN,vit,250,250,0,1
+original,SD V1.4,vit,250,227,23,0.908
+original,Real,fft,500,444,56,0.888
+original,BigGAN,fft,250,250,0,1
+original,SD V1.4,fft,250,23,227,0.092
+jpeg50,Real,resnet,500,471,29,0.942
+jpeg50,BigGAN,resnet,250,149,101,0.596
+jpeg50,SD V1.4,resnet,250,195,55,0.78
+jpeg50,Real,vit,500,485,15,0.97
+jpeg50,BigGAN,vit,250,29,221,0.116
+jpeg50,SD V1.4,vit,250,104,146,0.416
+jpeg50,Real,fft,500,344,156,0.688
+jpeg50,BigGAN,fft,250,250,0,1
+jpeg50,SD V1.4,fft,250,63,187,0.252
+resize112,Real,resnet,500,27,473,0.054
+resize112,BigGAN,resnet,250,248,2,0.992
+resize112,SD V1.4,resnet,250,246,4,0.984
+resize112,Real,vit,500,29,471,0.058
+resize112,BigGAN,vit,250,250,0,1
+resize112,SD V1.4,vit,250,250,0,1
+resize112,Real,fft,500,0,500,0
+resize112,BigGAN,fft,250,250,0,1
+resize112,SD V1.4,fft,250,250,0,1
