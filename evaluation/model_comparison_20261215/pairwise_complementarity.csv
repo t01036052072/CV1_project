@@ -1,0 +1,10 @@
+condition,model_a,model_b,both_correct,only_a_correct,only_b_correct,both_wrong,oracle_accuracy,prediction_disagreement
+original,resnet,vit,911,16,50,23,0.977,66
+original,resnet,fft,680,247,37,36,0.964,284
+original,vit,fft,705,256,12,27,0.973,268
+jpeg50,resnet,vit,574,241,44,141,0.859,285
+jpeg50,resnet,fft,518,297,139,46,0.954,436
+jpeg50,vit,fft,399,219,258,124,0.876,477
+resize112,resnet,vit,500,21,29,450,0.55,50
+resize112,resnet,fft,494,27,6,473,0.527,33
+resize112,vit,fft,500,29,0,471,0.529,29
